@@ -1,10 +1,42 @@
 import { openItem } from './navigation.js';
+import { RECENT_FETCH } from './search.js';
 
 chrome.runtime.onStartup.addListener(() => {});
 setInterval(() => chrome.runtime.getPlatformInfo(), 20_000);
 
+let recent = null;
+let loadingRecent = null;
+const visitOf = ({ url, title, lastVisitTime, visitCount }) => ({ url, title, lastVisitTime, visitCount });
+
+function recentHistory() {
+  if (recent) return Promise.resolve(recent);
+  loadingRecent ??= chrome.history.search({ text: '', maxResults: RECENT_FETCH, startTime: 0 })
+    .then(entries => {
+      recent = entries.map(visitOf);
+      return recent;
+    })
+    .finally(() => { loadingRecent = null; });
+  return loadingRecent;
+}
+
+function rememberVisit(visit) {
+  if (loadingRecent) loadingRecent.then(() => rememberVisit(visit), () => {});
+  else if (recent) recent = [visitOf(visit), ...recent.filter(entry => entry.url !== visit.url)].slice(0, RECENT_FETCH);
+}
+
+chrome.history.onVisited.addListener(rememberVisit);
+chrome.history.onVisitRemoved.addListener(() => { recent = null; });
+recentHistory().catch(() => {});
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || request?.channel !== 'chaos-control') return;
+  if (request.type === 'recent') {
+    recentHistory().then(
+      entries => sendResponse({ ok: true, entries }),
+      error => sendResponse({ ok: false, error: error.message }),
+    );
+    return true;
+  }
   if (request.type === 'overlay-failed') {
     if (!Number.isInteger(sender.tab?.windowId)) return;
     openWindow(sender.tab.windowId).then(
@@ -59,8 +91,8 @@ async function openWindow(windowId) {
 
 async function openLauncher(tab) {
   try {
-    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['overlay.js'] });
+    chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['overlay.js'], injectImmediately: true });
   } catch {
     await openWindow(tab.windowId);
   }

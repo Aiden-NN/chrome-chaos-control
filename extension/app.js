@@ -1,4 +1,4 @@
-import { completionFor, resultAction, urlKey, faviconUrl, flattenBookmarks, historyItems, hostOf, searchItems, tabItems, typedItems, typedUrl, RECENT_FETCH, HISTORY_FETCH, HISTORY_LIMIT } from './search.js';
+import { completionFor, resultAction, urlKey, faviconUrl, flattenBookmarks, historyItems, hostOf, searchItems, tabItems, typedItems, typedUrl, HISTORY_FETCH, HISTORY_LIMIT } from './search.js';
 import { currentTab } from './navigation.js';
 
 const $ = id => document.getElementById(id);
@@ -544,8 +544,9 @@ async function loadSource(name) {
 async function loadRecent() {
   recentStale = false;
   try {
-    const entries = await chrome.history.search({ text: '', maxResults: RECENT_FETCH, startTime: 0 });
-    state.recent = historyItems(entries, chrome.runtime.getURL('launcher.html'));
+    const result = await chrome.runtime.sendMessage({ channel: 'chaos-control', type: 'recent' });
+    if (!result?.ok) throw new Error(result?.error);
+    state.recent = historyItems(result.entries, chrome.runtime.getURL('launcher.html'));
     if (state.mode === 'all' && state.query.trim()) render();
   } catch {
     state.recent = [];
