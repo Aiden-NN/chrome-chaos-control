@@ -152,10 +152,11 @@ html.overlay { background: transparent; }
 .overlay .palette { box-shadow: 0 1px 0 oklch(1 0 0 / 0.06) inset, 0 40px 100px -16px oklch(0.06 0.05 290 / 0.8), 0 12px 32px -10px oklch(0.06 0.05 290 / 0.6); }
 .overlay #results { max-height: min(380px, calc(100vh - 260px)); }
 
-body.popup { width: 640px; min-height: 0; background: var(--ink-1); }
-.popup .launcher { width: 640px; margin: 0; }
+body.popup { display: block; width: 640px; height: 100vh; min-height: 0; background: var(--ink-1); }
+.popup .launcher { width: 640px; height: 100%; margin: 0; }
 .popup header, .popup .page-hint { display: none; }
-.popup .palette { border: 0; border-radius: 0; box-shadow: none; }
+.popup .palette { display: flex; flex-direction: column; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.popup #results, .popup #empty { flex: 1; max-height: none; }
 
 @media (max-width: 520px) { .tagline, #web-hint, #tab-hint { display: none; } input { font-size: 20px; } .launcher { width: calc(100vw - 24px); } }
 
