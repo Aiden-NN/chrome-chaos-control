@@ -12,7 +12,7 @@
   const existing = document.getElementById('chaos-control-overlay-host');
   if (existing) {
     existing.dispatchEvent(new Event('chaos-control-close'));
-    return;
+    if (existing.isConnected) return;
   }
   if (!document.hasFocus()) {
     await new Promise(resolve => {
@@ -42,6 +42,7 @@
   frame.src = chrome.runtime.getURL('launcher.html?view=overlay');
   frame.title = 'Chaos Control';
   const dialog = document.createElement('dialog');
+  dialog.tabIndex = -1;
   dialog.append(frame);
   root.append(style, dialog);
 
@@ -66,20 +67,24 @@
     removeEventListener('focus', handOff);
   }
 
-  function close(immediate = false) {
-    if (frame.classList.contains('closing') && immediate !== true) return;
+  function finish() {
+    if (!host.isConnected) return;
     clearTimeout(closeTimer);
+    host.removeEventListener('chaos-control-close', close);
+    host.removeEventListener('chaos-control-update', update);
+    window.focus();
+    dialog.focus({ preventScroll: true });
+    if (dialog.open) dialog.close();
+    host.remove();
+    if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) previous.focus({ preventScroll: true });
+  }
+
+  function close(immediate = false) {
+    if (frame.classList.contains('closing')) return finish();
     stopHandOff();
     clearTimeout(readyTimer);
     removeEventListener('message', onMessage);
-    host.removeEventListener('chaos-control-close', close);
     frame.classList.add('closing');
-    const finish = () => {
-      host.removeEventListener('chaos-control-update', update);
-      dialog.close();
-      host.remove();
-      if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) previous.focus({ preventScroll: true });
-    };
     if (immediate === true) finish();
     else closeTimer = setTimeout(finish, 120);
   }
