@@ -404,6 +404,7 @@ async function choose(item, newTab = false) {
       launcherTabId,
       overlay,
       newTab: inNewTab,
+      fresh: item.fresh,
     });
     if (result?.error === 'Unknown action.') throw new Error('Reload Chaos Control in your browser’s extensions manager, then reopen it to use this action.');
     if (!result?.ok) throw new Error(result?.error || 'Could not open this item. Please try again.');
@@ -679,11 +680,12 @@ input.addEventListener('keydown', event => {
     const entered = input.value.trim();
     const item = state.items[state.selected];
     const completed = state.completion && input.value === state.query + state.completion && completionFor(state.query, item) === state.completion;
-    const address = completed ? item.url : typedUrl(entered);
+    const address = completed ? item.url : selectedItem?.url || typedUrl(entered) || item?.url;
     if (releaseCompletion()) render();
     if (event.metaKey || event.ctrlKey) {
       if (state.mode === 'save') saveTarget();
-      else if (entered) choose(address ? { kind: 'url', url: address } : { kind: 'search', query: entered });
+      else if (address) choose({ kind: 'url', url: address, fresh: true });
+      else if (entered) choose({ kind: 'search', query: entered });
     } else choose(state.items[state.selected]);
   } else if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && state.mode !== 'actions') {
     event.preventDefault();

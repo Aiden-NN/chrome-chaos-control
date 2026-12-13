@@ -107,7 +107,7 @@ export async function openItem(api, request) {
     return;
   }
   const tabs = await api.tabs.query({});
-  const existing = tabs.find(tab => urlKey(tab.url || tab.pendingUrl) === urlKey(url));
+  const existing = !request.fresh && tabs.find(tab => urlKey(tab.url || tab.pendingUrl) === urlKey(url));
   if (existing) {
     await activateTab(api, existing.id);
     await closeLauncher(api, tabs, request.launcherTabId, existing.id);
