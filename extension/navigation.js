@@ -84,7 +84,8 @@ export async function openItem(api, request) {
     const address = tab.url || tab.pendingUrl;
     if (!address) throw new Error('This tab has no address to bookmark.');
     const url = navigableUrl(address);
-    await api.bookmarks.create({ parentId: request.parentId, title: tab.title || url, url });
+    const name = typeof request.title === 'string' ? request.title.trim() : '';
+    await api.bookmarks.create({ parentId: request.parentId, title: name || tab.title || url, url });
     return;
   }
   if (request.type === 'search') {

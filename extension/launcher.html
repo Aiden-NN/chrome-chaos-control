@@ -51,7 +51,8 @@
           <input id="query" type="text" placeholder="Search tabs and history, or type a URL" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-autocomplete="both" aria-expanded="true" aria-controls="results" aria-describedby="keyboard-help">
           <button id="clear" type="button" aria-label="Clear search" hidden><svg aria-hidden="true"><use href="#i-close"/></svg></button>
         </div>
-        <div id="notice" role="status" hidden></div>
+        <div class="name-row" id="name-row" hidden><label for="bookmark-name">Name</label><input id="bookmark-name" type="text" placeholder="Name this bookmark so it is easy to find" autocomplete="off" spellcheck="false" maxlength="300"></div>
+          <div id="notice" role="status" hidden></div>
         <div id="results" role="listbox" aria-label="Search results" aria-busy="true"></div>
         <div id="empty" hidden><svg aria-hidden="true"><use href="#i-search"/></svg><strong>No matches yet</strong><p>Try a shorter title, a domain, or a bookmark folder.</p></div>
         <footer>

@@ -3,6 +3,8 @@ import { currentTab } from './navigation.js';
 
 const $ = id => document.getElementById(id);
 const input = $('query');
+const nameInput = $('bookmark-name');
+let nameEdited = false;
 const view = new URLSearchParams(location.search).get('view');
 const popup = view === 'popup';
 const overlay = view === 'overlay';
@@ -35,6 +37,7 @@ let regainFocus = false;
 const historyPaging = { limit: HISTORY_FETCH, hasMore: false, extending: false, order: null };
 
 function claimFocus() {
+  if (document.activeElement === nameInput) return;
   input.focus({ preventScroll: true });
   if (overlay && document.hasFocus() && document.activeElement === input) parent.postMessage({ chaosControl: 'focused' }, '*');
 }
@@ -223,6 +226,8 @@ function render(preserveScroll = false) {
   $('web-hint').hidden = state.mode !== 'all';
   $('save-hint').hidden = state.mode !== 'save';
   $('folder-hint').hidden = state.mode !== 'save';
+  $('name-row').hidden = state.mode !== 'save';
+  if (state.mode === 'save' && !nameEdited) nameInput.value = state.current?.title || state.current?.url || '';
   input.placeholder = { all: 'Search tabs and history, or type a URL', history: 'Search history by title or URL', actions: 'Choose an action…', bookmarks: folder ? `Search in ${folder.title}…` : 'Find a bookmark or folder…', save: 'Find a folder to save into…' }[state.mode];
   input.setAttribute('aria-label', { all: 'Search tabs and history', history: 'Search history', actions: 'Search actions', bookmarks: 'Search bookmarks and folders', save: 'Search bookmark folders' }[state.mode]);
   $('back').hidden = state.mode === 'all';
@@ -334,6 +339,8 @@ function setMode(mode) {
   state.selected = 0;
   setQuery('');
   state.current = null;
+  nameEdited = false;
+  nameInput.value = '';
   render();
   input.focus({ preventScroll: true });
   if (mode === 'save' || mode === 'actions') resolveCurrent();
@@ -422,7 +429,7 @@ async function save(folder) {
   if (!state.current) return notice('There’s no page to bookmark in this window.');
   state.busy = true;
   try {
-    const result = await chrome.runtime.sendMessage({ channel: 'chaos-control', type: 'bookmark', tabId: state.current.id, parentId: folder.bookmarkId });
+    const result = await chrome.runtime.sendMessage({ channel: 'chaos-control', type: 'bookmark', tabId: state.current.id, parentId: folder.bookmarkId, title: nameInput.value });
     if (!result?.ok) throw new Error(result?.error || 'Could not save this bookmark. Please try again.');
     notice(`Saved to ${[folder.path, folder.title].filter(Boolean).join(' / ')}`, 'success');
     setTimeout(dismiss, 700);
@@ -631,6 +638,18 @@ input.addEventListener('compositionend', () => {
   render();
 });
 
+nameInput.addEventListener('input', () => { nameEdited = true; });
+nameInput.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter' && !event.altKey) {
+    event.preventDefault();
+    saveTarget();
+  } else if (event.key === 'Tab') {
+    event.preventDefault();
+    input.focus({ preventScroll: true });
+  }
+});
+
 function saveTarget() {
   const selected = state.items[state.selected];
   const folder = selected?.kind === 'folder' ? selected : state.folders.at(-1);
@@ -687,6 +706,10 @@ input.addEventListener('keydown', event => {
       else if (address) choose({ kind: 'url', url: address, fresh: true });
       else if (entered) choose({ kind: 'search', query: entered });
     } else choose(state.items[state.selected]);
+  } else if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && state.mode === 'save') {
+    event.preventDefault();
+    nameInput.focus({ preventScroll: true });
+    nameInput.select();
   } else if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && state.mode !== 'actions') {
     event.preventDefault();
     setMode('actions');
