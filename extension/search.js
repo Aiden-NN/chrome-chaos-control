@@ -215,9 +215,13 @@ export function searchItems({ tabs = [], bookmarks = [], history = [], recent = 
     const visit = latestVisit(recent, history, open, tokens, query);
     const ids = new Set(history.map(item => item.id));
     const pool = [...history, ...recent.filter(item => !ids.has(item.id))];
-    const suggested = rank(pool.filter(item => exactMatch(item, tokens) && !open.has(urlKey(item.url)) && urlKey(item.url) !== urlKey(visit?.url)))
+    const shown = new Set([...exact.map(item => urlKey(item.url)), urlKey(visit?.url)]);
+    const saved = rank(bookmarks.filter(item => item.kind === 'bookmark' && !shown.has(urlKey(item.url)) && exactMatch(item, tokens)))
       .slice(0, HISTORY_LIMIT).map(match => match.item);
-    const items = [...(visit ? [visit] : []), ...exact, ...suggested, ...similar];
+    saved.forEach(item => shown.add(urlKey(item.url)));
+    const suggested = rank(pool.filter(item => exactMatch(item, tokens) && !open.has(urlKey(item.url)) && !shown.has(urlKey(item.url))))
+      .slice(0, HISTORY_LIMIT).map(match => match.item);
+    const items = [...(visit ? [visit] : []), ...exact, ...saved, ...suggested, ...similar];
     return { items, total: items.length };
   }
   let candidates;
