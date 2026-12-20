@@ -1,6 +1,8 @@
 export const ACTIONS = [
   { id: 'bookmarks', kind: 'action', title: 'Search BookMark', detail: 'Explore bookmark folders and items' },
   { id: 'history', kind: 'action', title: 'Search history', detail: 'Find visited pages by title or URL' },
+  { id: 'google', kind: 'action', title: 'Search Google', detail: 'Type a search and press Enter to open Google results in a new tab' },
+  { id: 'youtube', kind: 'action', title: 'Search YouTube', detail: 'Type a search and press Enter to open YouTube results in a new tab' },
   { id: 'pin', kind: 'action', title: 'Pin tab', detail: 'Pin or unpin the current tab' },
   { id: 'save', kind: 'action', title: 'Bookmark', detail: 'Save the current tab to a bookmark folder' },
   { id: 'mute', kind: 'action', title: 'Mute tab', detail: 'Mute or unmute the current tab' },
@@ -119,6 +121,18 @@ export function completionFor(query, item) {
   return match ? match.slice(query.length) : '';
 }
 
+export const ENGINES = {
+  google: { title: 'Google', url: 'https://www.google.com/search?q=' },
+  youtube: { title: 'YouTube', url: 'https://www.youtube.com/results?search_query=' },
+};
+
+export function engineItem(mode, query = '') {
+  const engine = ENGINES[mode];
+  const text = query.trim();
+  if (!engine || !text) return null;
+  return { id: `engine:${mode}`, kind: 'url', title: text, detail: `Search ${engine.title} in a new tab`, url: engine.url + encodeURIComponent(text), fresh: true };
+}
+
 export function resultAction(item, openUrls = new Set()) {
   if (item.kind === 'action' && item.id === 'shortcut') return { icon: 'open', label: 'Change shortcut in browser settings' };
   if (item.kind === 'action' && item.id === 'update') return { icon: 'update', label: 'Reload extension' };
@@ -223,6 +237,10 @@ export function searchItems({ tabs = [], bookmarks = [], history = [], recent = 
       .slice(0, HISTORY_LIMIT).map(match => match.item);
     const items = [...(visit ? [visit] : []), ...exact, ...saved, ...suggested, ...similar];
     return { items, total: items.length };
+  }
+  if (ENGINES[mode]) {
+    const item = engineItem(mode, query);
+    return { items: item ? [item] : [], total: item ? 1 : 0 };
   }
   let candidates;
   if (mode === 'actions') candidates = ACTIONS;

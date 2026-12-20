@@ -7,6 +7,7 @@ A Manifest V3 keyboard launcher combining the functionality of `../chrome-tab-li
 - Search all open tabs, with exact matches first, local history suggestions, fuzzy matching and inline URL completion.
 - Type a URL to navigate, switch to an existing matching tab, or search the web with your browser's default engine. ⌘↵ / Ctrl+Enter opens a new tab, never switching to an already-open one: it takes the inline completion, typed link, or highlighted result’s link, and searches any other text with the default search engine.
 - Press Tab for actions: Search BookMark, Search history, Pin/Unpin tab, Bookmark, Mute/Unmute tab, Duplicate current tab, Close other tabs, and Update.
+- **Search Google** and **Search YouTube** take whatever you type; **Enter** opens the Google or YouTube results for it in a new tab.
 - Browse and search bookmark folders. In Bookmark mode, Enter opens a folder, ⌘↵ saves the current page, and ⌥↵ creates a subfolder with the typed name.
 - Search browser history across all dates with an 80 ms debounce and Load more in batches of 100 candidates. Main-search history suggestions remain limited to 11.
 - ⌘K or the toolbar icon opens an overlay. Restricted browser pages, or an embedded launcher that does not respond within three seconds, use a centered popup window instead. So does a page that still has no keyboard focus 250 ms after the shortcut, for example while docked DevTools has it; the shortcut reuses a launcher popup that is already open. With DevTools in its own window, focusing the browser window is enough and the overlay opens.

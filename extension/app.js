@@ -1,4 +1,4 @@
-import { completionFor, resultAction, urlKey, faviconUrl, flattenBookmarks, historyItems, hostOf, searchItems, tabItems, typedItems, typedUrl, HISTORY_FETCH, HISTORY_LIMIT } from './search.js';
+import { completionFor, resultAction, urlKey, faviconUrl, flattenBookmarks, historyItems, hostOf, searchItems, tabItems, typedItems, typedUrl, HISTORY_FETCH, HISTORY_LIMIT, ENGINES } from './search.js';
 import { currentTab } from './navigation.js';
 
 const $ = id => document.getElementById(id);
@@ -13,13 +13,14 @@ document.body.classList.toggle('page', !popup && !overlay);
 const state = { query: '', completion: '', autocomplete: false, composing: false, tabs: [], history: [], recent: [], bookmarks: [], current: null, shortcut: undefined, mode: 'all', folders: [], selected: 0, items: [], typed: {}, busy: false, loading: true, motion: null };
 const labels = { tab: 'Open tabs', pinned: 'Pinned tabs', history: 'Suggested URLs', bookmark: 'Bookmarks', folder: 'Bookmarks', action: 'Actions', url: 'Go to', search: 'Web' };
 const icons = { tab: 'tab', pinned: 'pin', history: 'history', bookmark: 'bookmark', folder: 'folder', url: 'globe', search: 'search' };
-const actionIcons = { pin: 'pin', bookmarks: 'bookmark', history: 'history', save: 'bookmark', duplicate: 'duplicate', 'close-others': 'close', update: 'update', mute: 'volume-off', shortcut: 'keyboard' };
+const actionIcons = { google: 'google', youtube: 'youtube', pin: 'pin', bookmarks: 'bookmark', history: 'history', save: 'bookmark', duplicate: 'duplicate', 'close-others': 'close', update: 'update', mute: 'volume-off', shortcut: 'keyboard' };
 const tones = { tab: 'coral', pinned: 'gold', history: 'sky', bookmark: 'teal', folder: 'teal', url: 'violet', search: 'sky', action: 'coral' };
 const actionTones = { pin: 'gold', bookmarks: 'teal', history: 'sky', save: 'teal' };
+const logoActions = new Set(['google', 'youtube']);
 const faviconKinds = new Set(['tab', 'pinned', 'history', 'bookmark']);
 const faviconBase = globalThis.chrome?.runtime?.getURL?.('/_favicon/');
 const faviconState = new Map();
-const needed = { all: ['tabs', 'history', 'bookmarks'], history: ['tabs', 'history'], actions: ['bookmarks'], bookmarks: ['bookmarks'], save: ['bookmarks'] };
+const needed = { google: [], youtube: [], all: ['tabs', 'history', 'bookmarks'], history: ['tabs', 'history'], actions: ['bookmarks'], bookmarks: ['bookmarks'], save: ['bookmarks'] };
 const failures = { tabs: 'Tabs could not be loaded.', history: 'History could not be loaded.', bookmarks: 'Bookmarks could not be loaded.' };
 const stale = new Set(Object.keys(failures));
 const indicator = document.createElement('div');
@@ -214,7 +215,7 @@ function render(preserveScroll = false) {
   state.motion = null;
   state.selected = Math.min(state.selected, Math.max(0, items.length - 1));
   const modeLabel = folder ? [folder.path, folder.title].filter(Boolean).join(' / ') : {
-    all: 'Tabs & history', history: 'Search history', actions: 'Actions', bookmarks: 'Search BookMark',
+    all: 'Tabs & history', google: 'Search Google', youtube: 'Search YouTube', history: 'Search history', actions: 'Actions', bookmarks: 'Search BookMark',
     save: state.current ? `Bookmark “${state.current.title || state.current.url}” to…` : 'Bookmark current tab',
   }[state.mode];
   if ($('mode-label').textContent !== modeLabel) {
@@ -228,8 +229,8 @@ function render(preserveScroll = false) {
   $('folder-hint').hidden = state.mode !== 'save';
   $('name-row').hidden = state.mode !== 'save';
   if (state.mode === 'save' && !nameEdited) nameInput.value = state.current?.title || state.current?.url || '';
-  input.placeholder = { all: 'Search tabs and history, or type a URL', history: 'Search history by title or URL', actions: 'Choose an action…', bookmarks: folder ? `Search in ${folder.title}…` : 'Find a bookmark or folder…', save: 'Find a folder to save into…' }[state.mode];
-  input.setAttribute('aria-label', { all: 'Search tabs and history', history: 'Search history', actions: 'Search actions', bookmarks: 'Search bookmarks and folders', save: 'Search bookmark folders' }[state.mode]);
+  input.placeholder = { all: 'Search tabs and history, or type a URL', google: 'Search Google…', youtube: 'Search YouTube…', history: 'Search history by title or URL', actions: 'Choose an action…', bookmarks: folder ? `Search in ${folder.title}…` : 'Find a bookmark or folder…', save: 'Find a folder to save into…' }[state.mode];
+  input.setAttribute('aria-label', { all: 'Search tabs and history', google: 'Search Google', youtube: 'Search YouTube', history: 'Search history', actions: 'Search actions', bookmarks: 'Search bookmarks and folders', save: 'Search bookmark folders' }[state.mode]);
   $('back').hidden = state.mode === 'all';
   $('actions').hidden = state.mode === 'actions';
   $('clear').hidden = !state.query;
@@ -239,7 +240,10 @@ function render(preserveScroll = false) {
   const name = state.query.trim();
   let heading = 'Nothing here yet';
   let hint = state.mode === 'history' ? 'Try a shorter title or URL, or clear the search to see recent history.' : state.mode === 'all' ? 'Try a shorter title or a domain. Bookmarks are under Actions (Tab).' : 'Try a shorter title, a domain, or a bookmark folder.';
-  if (state.mode === 'save' && !name && folder) {
+  if (ENGINES[state.mode]) {
+    heading = `Search ${ENGINES[state.mode].title}`;
+    hint = 'Type what to search for, then press Enter to open the results in a new tab.';
+  } else if (state.mode === 'save' && !name && folder) {
     heading = 'Save here';
     hint = `Press ⌘↵ to save ${state.current ? `“${state.current.title || state.current.url}” in ${folder.title}` : 'here'}, or type a name and press ⌥↵ to add a subfolder.`;
   } else if (state.mode === 'save' && name) {
@@ -257,7 +261,7 @@ function render(preserveScroll = false) {
   fragment.append(indicator);
   let previousGroup;
   for (const [index, item] of items.entries()) {
-    const group = state.mode === 'history' ? 'History' : state.mode === 'save' ? 'Save to folder' : item.domain ? labels.url : item.fuzzy ? 'Similar tabs' : state.mode === 'all' && item.kind === 'pinned' ? labels.tab : labels[item.kind];
+    const group = ENGINES[state.mode] ? ENGINES[state.mode].title : state.mode === 'history' ? 'History' : state.mode === 'save' ? 'Save to folder' : item.domain ? labels.url : item.fuzzy ? 'Similar tabs' : state.mode === 'all' && item.kind === 'pinned' ? labels.tab : labels[item.kind];
     if (group !== previousGroup) {
       const label = document.createElement('div');
       label.className = 'group-label';
@@ -284,6 +288,7 @@ function render(preserveScroll = false) {
     symbol.className = 'symbol';
     symbol.setAttribute('aria-hidden', 'true');
     symbol.append(icon(item.kind === 'action' ? item.icon || actionIcons[item.id] : icons[item.kind]));
+    if (item.kind === 'action' && logoActions.has(item.id)) symbol.classList.add('favicon');
     const favicon = faviconBase && faviconKinds.has(item.kind) && faviconUrl(faviconBase, item.url);
     if (favicon) attachFavicon(symbol, favicon);
     const copy = document.createElement('span');
@@ -379,7 +384,7 @@ function back() {
     state.selected = 0;
     state.motion = 'back';
     render();
-  } else if (['bookmarks', 'history', 'save'].includes(state.mode)) setMode('actions');
+  } else if (['bookmarks', 'history', 'save', 'google', 'youtube'].includes(state.mode)) setMode('actions');
   else if (state.mode === 'actions') setMode('all');
   else dismiss();
   input.focus({ preventScroll: true });
