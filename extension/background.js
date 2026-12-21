@@ -91,7 +91,7 @@ async function openWindow(windowId) {
 
 async function openLauncher(tab) {
   try {
-    chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['overlay.js'], injectImmediately: true });
   } catch {
     await openWindow(tab.windowId);

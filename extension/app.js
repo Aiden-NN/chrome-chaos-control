@@ -39,6 +39,7 @@ const historyPaging = { limit: HISTORY_FETCH, hasMore: false, extending: false, 
 
 function claimFocus() {
   if (document.activeElement === nameInput) return;
+  if (overlay) window.focus();
   input.focus({ preventScroll: true });
   if (overlay && document.hasFocus() && document.activeElement === input) parent.postMessage({ chaosControl: 'focused' }, '*');
 }
@@ -775,6 +776,14 @@ if (overlay) {
   window.addEventListener('message', event => {
     if (event.source !== parent || event.data?.chaosControl !== 'focus') return;
     claimFocus();
+  });
+}
+if (overlay || popup) {
+  input.addEventListener('blur', event => {
+    if (event.relatedTarget) return;
+    queueMicrotask(() => {
+      if (document.hasFocus() && document.activeElement === document.body) claimFocus();
+    });
   });
 }
 window.addEventListener('blur', () => {

@@ -54,7 +54,14 @@
   function handOff() {
     if (focusConfirmed || frame.classList.contains('closing')) return;
     frame.focus({ preventScroll: true });
+    frame.contentWindow?.focus();
     frame.contentWindow?.postMessage({ chaosControl: 'focus' }, origin);
+  }
+
+  function onWindowFocus(event) {
+    if (event.target !== window || !document.hasFocus()) return;
+    focusConfirmed = false;
+    handOff();
   }
 
   function scheduleHandOff() {
@@ -64,7 +71,6 @@
   function stopHandOff() {
     focusTimers.forEach(clearTimeout);
     focusTimers = [];
-    removeEventListener('focus', handOff);
   }
 
   function finish() {
@@ -83,6 +89,7 @@
     if (frame.classList.contains('closing')) return finish();
     stopHandOff();
     clearTimeout(readyTimer);
+    removeEventListener('focus', onWindowFocus);
     removeEventListener('message', onMessage);
     frame.classList.add('closing');
     if (immediate === true) finish();
@@ -112,7 +119,7 @@
     close();
   });
   frame.addEventListener('load', handOff);
-  addEventListener('focus', handOff);
+  addEventListener('focus', onWindowFocus);
   document.documentElement.append(host);
   dialog.showModal();
   scheduleHandOff();
