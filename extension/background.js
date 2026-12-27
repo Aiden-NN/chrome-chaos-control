@@ -6,26 +6,36 @@ setInterval(() => chrome.runtime.getPlatformInfo(), 20_000);
 
 let recent = null;
 let loadingRecent = null;
+let recentGeneration = 0;
 const visitOf = ({ url, title, lastVisitTime, visitCount }) => ({ url, title, lastVisitTime, visitCount });
 
 function recentHistory() {
   if (recent) return Promise.resolve(recent);
+  const generation = recentGeneration;
   loadingRecent ??= chrome.history.search({ text: '', maxResults: RECENT_FETCH, startTime: 0 })
     .then(entries => {
+      if (generation !== recentGeneration) return recentHistory();
       recent = entries.map(visitOf);
       return recent;
     })
-    .finally(() => { loadingRecent = null; });
+    .finally(() => { if (generation === recentGeneration) loadingRecent = null; });
   return loadingRecent;
 }
 
 function rememberVisit(visit) {
-  if (loadingRecent) loadingRecent.then(() => rememberVisit(visit), () => {});
+  const generation = recentGeneration;
+  if (loadingRecent) loadingRecent.then(() => {
+    if (generation === recentGeneration) rememberVisit(visit);
+  }, () => {});
   else if (recent) recent = [visitOf(visit), ...recent.filter(entry => entry.url !== visit.url)].slice(0, RECENT_FETCH);
 }
 
 chrome.history.onVisited.addListener(rememberVisit);
-chrome.history.onVisitRemoved.addListener(() => { recent = null; });
+chrome.history.onVisitRemoved.addListener(() => {
+  recentGeneration++;
+  recent = null;
+  loadingRecent = null;
+});
 recentHistory().catch(() => {});
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {

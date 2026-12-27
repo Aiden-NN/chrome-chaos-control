@@ -34,6 +34,7 @@ let loaded = false;
 let tabTitlesChanged = false;
 let recentStale = true;
 let recentTimer = null;
+let recentGeneration = 0;
 let regainFocus = false;
 const historyPaging = { limit: HISTORY_FETCH, hasMore: false, extending: false, order: null };
 
@@ -159,9 +160,18 @@ function moveIndicator(row) {
   if (!indicator.classList.contains('ready')) requestAnimationFrame(() => indicator.classList.add('ready'));
 }
 
+function deletionLabel(item) {
+  if (item?.kind === 'history') return 'delete from history';
+  if (item?.kind === 'bookmark' && state.mode === 'bookmarks') return 'delete bookmark';
+  return '';
+}
+
 function select(index, scroll = false, remember = false) {
   if (remember) selectedItem = state.items[index];
   state.selected = index;
+  const label = deletionLabel(state.items[index]);
+  $('delete-hint').hidden = !label;
+  $('delete-label').textContent = label;
   let selectedRow;
   for (const [position, element] of [...$('results').querySelectorAll('[role="option"]')].entries()) {
     element.setAttribute('aria-selected', String(position === index));
@@ -431,6 +441,40 @@ async function choose(item, newTab = false) {
   }
 }
 
+function removeHistory({ allHistory, urls = [] }) {
+  const removedUrls = new Set(urls);
+  const removed = item => item?.kind === 'history' && (allHistory || removedUrls.has(item.url));
+  state.history = state.history.filter(item => !removed(item));
+  state.recent = state.recent.filter(item => !removed(item));
+  if (removed(selectedItem)) selectedItem = null;
+  recentGeneration++;
+  recentStale = true;
+  invalidate('history');
+  if (state.items.some(removed)) render(true);
+}
+
+async function deleteItem(item, label) {
+  const mode = state.mode;
+  state.busy = true;
+  try {
+    if (item.kind === 'history') {
+      await chrome.history.deleteUrl({ url: item.url });
+      removeHistory({ urls: [item.url] });
+    } else {
+      await chrome.bookmarks.remove(item.bookmarkId);
+      state.bookmarks = state.bookmarks.filter(bookmark => bookmark.id !== item.id);
+      if (selectedItem?.id === item.id) selectedItem = null;
+      invalidate('bookmarks');
+      if (needed[state.mode].includes('bookmarks')) render(true);
+    }
+    if (state.mode === mode) notice(`Deleted “${item.title}”`, 'success');
+  } catch (error) {
+    if (state.mode === mode) notice(error.message || `Could not ${label}.`);
+  } finally {
+    state.busy = false;
+  }
+}
+
 async function save(folder) {
   if (!state.current) return notice('There’s no page to bookmark in this window.');
   state.busy = true;
@@ -556,13 +600,16 @@ async function loadSource(name) {
 }
 
 async function loadRecent() {
+  const generation = recentGeneration;
   recentStale = false;
   try {
     const result = await chrome.runtime.sendMessage({ channel: 'chaos-control', type: 'recent' });
+    if (generation !== recentGeneration) return;
     if (!result?.ok) throw new Error(result?.error);
     state.recent = historyItems(result.entries, chrome.runtime.getURL('launcher.html'));
     if (state.mode === 'all' && state.query.trim()) render();
   } catch {
+    if (generation !== recentGeneration) return;
     state.recent = [];
     recentStale = true;
   }
@@ -664,6 +711,15 @@ function saveTarget() {
 }
 input.addEventListener('keydown', event => {
   if (event.isComposing) return;
+  if (event.key === 'Backspace' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !state.composing) {
+    const item = state.items[state.selected];
+    const label = deletionLabel(item);
+    if (label) {
+      event.preventDefault();
+      if (!event.repeat && !state.busy) deleteItem(item, label);
+      return;
+    }
+  }
   if (state.completion && ['Backspace', 'Delete'].includes(event.key) && input.selectionStart === state.query.length && input.selectionEnd === input.value.length) {
     event.preventDefault();
     releaseCompletion();
@@ -762,10 +818,7 @@ globalThis.chrome?.history?.onVisited?.addListener(() => {
   recentStale = true;
   if (!hasSearchQuery()) invalidate('history');
 });
-globalThis.chrome?.history?.onVisitRemoved?.addListener(() => {
-  recentStale = true;
-  invalidate('history');
-});
+globalThis.chrome?.history?.onVisitRemoved?.addListener(removeHistory);
 document.addEventListener('mousedown', event => {
   if (overlay && !event.target.closest('.palette')) dismiss();
 });
